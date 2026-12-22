@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tomato Live — Real-Time Dispatch & Tracking Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <div>
+        <h1>Tomato Live</h1>
+        <p>Distributed Order Dispatch &amp; Realtime Logistics Console</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="health-pill" class="pill pill-muted">Checking /health...</span>
+      <a href="/docs" target="_blank" class="btn btn-ghost">OpenAPI /docs ↗</a>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Left Column: Step-by-Step Interactive Flow -->
+    <section class="panel controls-panel">
+      <div class="panel-header">
+        <h2>End-to-End Test Flow (M1–M7)</h2>
+        <button id="btn-reset" class="btn btn-xs btn-ghost">Reset</button>
+      </div>
+
+      <div class="step-card" data-step="1">
+        <div class="step-title"><span class="badge">1</span> Seed Actors (<code>/api/eval/actors</code>)</div>
+        <p class="step-desc">Creates 5 riders, 1 restaurant, and 1 customer with JWTs &amp; Redis GEO coordinates.</p>
+        <button id="btn-seed" class="btn btn-primary">Seed City Actors</button>
+      </div>
+
+      <div class="step-card" data-step="2">
+        <div class="step-title"><span class="badge">2</span> Place Order + Idempotency (<code>M2</code>)</div>
+        <p class="step-desc">Sends <code>POST /api/orders</code> with <code>Idempotency-Key</code>. Click twice to verify same order ID.</p>
+        <div class="btn-row">
+          <button id="btn-order" class="btn btn-secondary" disabled>Create Order (₹500)</button>
+          <button id="btn-order-retry" class="btn btn-ghost" disabled>Retry Same Key</button>
+        </div>
+      </div>
+
+      <div class="step-card" data-step="3">
+        <div class="step-title"><span class="badge">3</span> Signed Payment Webhook (<code>M6</code>)</div>
+        <p class="step-desc">Signs payload with <code>whsec_aiopen_r2_test</code> (<code>t=...,v1=...</code>) &amp; unlocks restaurant acceptance.</p>
+        <button id="btn-pay" class="btn btn-secondary" disabled>Send Payment Webhook</button>
+      </div>
+
+      <div class="step-card" data-step="4">
+        <div class="step-title"><span class="badge">4</span> Kitchen &amp; Async Dispatch (<code>M4</code>)</div>
+        <p class="step-desc">Restaurant accepts &amp; marks <code>READY</code> -> Outbox -> BullMQ -> Offer to nearest rider.</p>
+        <div class="btn-row">
+          <button id="btn-accept-rest" class="btn btn-secondary" disabled>Restaurant Accept</button>
+          <button id="btn-ready" class="btn btn-primary" disabled>Mark READY &amp; Dispatch</button>
+        </div>
+      </div>
+
+      <div class="step-card" data-step="5">
+        <div class="step-title"><span class="badge">5</span> Rider Offer &amp; Delivery (<code>M3/M4</code>)</div>
+        <p class="step-desc">Poll rider offers, accept atomically, move rider on map, and complete delivery.</p>
+        <div class="btn-row">
+          <button id="btn-rider-accept" class="btn btn-secondary" disabled>Rider Accept Offer</button>
+          <button id="btn-move-rider" class="btn btn-ghost" disabled>Ping Movement</button>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button id="btn-pickup" class="btn btn-ghost" disabled>Mark PICKED_UP</button>
+          <button id="btn-deliver" class="btn btn-ghost" disabled>Mark DELIVERED</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Center Column: Live Canvas Map + Status + ETA -->
+    <section class="panel map-panel">
+      <div class="panel-header">
+        <h2>Live City Radar &amp; SSE Tracking (<code>M5</code>)</h2>
+        <span id="sse-pill" class="pill pill-muted">SSE Disconnected</span>
+      </div>
+
+      <div class="metrics-strip">
+        <div class="metric">
+          <span class="metric-label">Order Status</span>
+          <strong id="m-status" class="metric-val">—</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Payment</span>
+          <strong id="m-payment" class="metric-val">—</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Assigned Rider</span>
+          <strong id="m-rider" class="metric-val">—</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Live ETA</span>
+          <strong id="m-eta" class="metric-val">—</strong>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="city-canvas" width="720" height="400"></canvas>
+        <div class="canvas-legend">
+          <span><i class="dot dot-rest"></i> Restaurant</span>
+          <span><i class="dot dot-cust"></i> Customer</span>
+          <span><i class="dot dot-rider"></i> Free Rider</span>
+          <span><i class="dot dot-active"></i> Assigned Rider</span>
+        </div>
+      </div>
+
+      <div class="log-box">
+        <div class="log-header">Live SSE &amp; API Event Stream</div>
+        <pre id="event-log"></pre>
+      </div>
+    </section>
+
+    <!-- Right Column: Grounded AI Support (M7) -->
+    <section class="panel support-panel">
+      <div class="panel-header">
+        <h2>Grounded AI Support (<code>M7</code>)</h2>
+      </div>
+      <p class="step-desc">Queries real order, rider, Redis location, and delay classification tools—never invents status.</p>
+
+      <div class="quick-prompts">
+        <button class="btn btn-xs btn-ghost prompt-btn" data-q="Where is my order?">Where is my order?</button>
+        <button class="btn btn-xs btn-ghost prompt-btn" data-q="Why is my order late?">Why is it late?</button>
+      </div>
+
+      <div class="chat-input-row">
+        <input id="ai-question" type="text" placeholder="Ask about your active order..." value="Where is my order?" />
+        <button id="btn-ask-ai" class="btn btn-primary" disabled>Ask</button>
+      </div>
+
+      <div id="ai-response" class="ai-response">
+        <div class="ai-placeholder">Place an order to test grounded AI support.</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
