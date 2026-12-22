@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { CreateEvalActorsDto } from './dto/eval-actors.dto';
 import { EvalService } from './eval.service';
 
@@ -9,6 +10,7 @@ export class EvalController {
   constructor(private readonly evalService: EvalService) {}
 
   @Post('actors')
+  @SkipThrottle()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
