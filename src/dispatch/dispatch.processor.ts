@@ -47,7 +47,12 @@ export class DispatchProcessor extends WorkerHost {
     }
   }
 
-  private getSearchRadiusKm(attempt: number): number {
+  private getSearchRadiusKm(attempt: number, isSurge = false): number {
+    if (isSurge) {
+      if (attempt <= 3) return 6;
+      if (attempt <= 6) return 12;
+      return 25;
+    }
     if (attempt <= 3) return 3;
     if (attempt <= 6) return 6;
     if (attempt <= 10) return 12;
@@ -56,7 +61,7 @@ export class DispatchProcessor extends WorkerHost {
 
   private async handleDispatchOrder(data: DispatchOrderJob): Promise<void> {
     const { order_id, restaurant_id, lat, lng, attempt = 1 } = data;
-    const offerTtl = Number(
+    const baseOfferTtl = Number(
       this.configService.get<string>('DISPATCH_OFFER_TTL_SECONDS') || '30',
     );
 
@@ -77,7 +82,27 @@ export class DispatchProcessor extends WorkerHost {
       return;
     }
 
-    const radiusKm = this.getSearchRadiusKm(attempt);
+    // Surge detection: compare unassigned READY orders vs online riders with free capacity
+    const surgeRes = await this.db.query<{
+      ready_unassigned: string;
+      free_riders: string;
+    }>(
+      `SELECT
+         (SELECT COUNT(*) FROM orders o
+          WHERE o.status = 'READY'
+            AND NOT EXISTS (
+              SELECT 1 FROM assignments a WHERE a.order_id = o.id AND a.status = 'ACTIVE'
+            ))::text AS ready_unassigned,
+         (SELECT COUNT(*) FROM riders r
+          WHERE r.is_online = true AND r.active_orders < r.capacity)::text AS free_riders`,
+    );
+    const readyUnassigned = Number(surgeRes.rows[0]?.ready_unassigned ?? 0);
+    const freeRiders = Math.max(1, Number(surgeRes.rows[0]?.free_riders ?? 1));
+    const surgeRatio = Number((readyUnassigned / freeRiders).toFixed(2));
+    const isSurge = surgeRatio >= 1.5;
+    const offerTtl = isSurge ? Math.min(baseOfferTtl, 20) : baseOfferTtl;
+
+    const radiusKm = this.getSearchRadiusKm(attempt, isSurge);
     const redis = this.redis.getClient();
 
     const geoCandidates = (await redis.geosearch(
@@ -171,8 +196,8 @@ export class DispatchProcessor extends WorkerHost {
         }
 
         // Pessimistic lock with SKIP LOCKED:
-        // Batching bonus: prefer riders already carrying an active order from the same restaurant,
-        // otherwise pick the nearest available rider in Redis GEO distance order.
+        // Batching bonus: prefer riders already carrying an active order from the same restaurant.
+        // Surge-aware: during high demand (isSurge), prioritize riders with more remaining capacity.
         const riderRes = await client.query<{ id: string; batched: boolean }>(
           `SELECT r.id, (o.restaurant_id = $2) AS batched
            FROM riders r
@@ -184,10 +209,11 @@ export class DispatchProcessor extends WorkerHost {
              AND r.active_orders < r.capacity
            ORDER BY
              CASE WHEN o.restaurant_id = $2 THEN 0 ELSE 1 END ASC,
+             CASE WHEN $3::boolean THEN (r.capacity - r.active_orders) ELSE 0 END DESC,
              array_position($1::uuid[], r.id) ASC
            LIMIT 1
            FOR UPDATE OF r SKIP LOCKED`,
-          [freshCandidates, restaurant_id],
+          [freshCandidates, restaurant_id, isSurge],
         );
 
         if (!riderRes.rowCount || riderRes.rowCount === 0) {
@@ -208,7 +234,14 @@ export class DispatchProcessor extends WorkerHost {
            VALUES ($1, 'DISPATCH_OFFER_CREATED', $2::jsonb)`,
           [
             order_id,
-            JSON.stringify({ offer_id: offerId, rider_id: riderId, attempt, batched }),
+            JSON.stringify({
+              offer_id: offerId,
+              rider_id: riderId,
+              attempt,
+              batched,
+              surge_mode: isSurge,
+              surge_ratio: surgeRatio,
+            }),
           ],
         );
 

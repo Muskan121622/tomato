@@ -22,6 +22,7 @@ Health check: `/health`
 | **G2** 100-Rider / 300-Order Simulator | Implemented | `npm run simulate` (`scripts/simulator.ts`) |
 | **Bonus** Rate Limiting | Implemented | `@nestjs/throttler` (`@SkipThrottle()` on high-frequency location/eval routes) |
 | **Bonus** 2-Order Route Batching | Implemented | Dispatch worker prefers riders already carrying an order from the same restaurant |
+| **Bonus** Surge-Aware Assignment | Implemented | Widens search radius, shortens offer TTL, and prioritizes higher-capacity riders when demand/supply >= 1.5 |
 
 ---
 
