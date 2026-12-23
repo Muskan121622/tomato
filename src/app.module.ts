@@ -24,7 +24,7 @@ import { TrackingModule } from './tracking/tracking.module';
     ThrottlerModule.forRoot([
       {
         ttl: 60_000,
-        limit: 300,
+        limit: 5000,
       },
     ]),
     BullModule.forRootAsync({
