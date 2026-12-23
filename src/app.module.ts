@@ -8,6 +8,7 @@ import { DatabaseModule } from './database/database.module';
 import { DispatchModule } from './dispatch/dispatch.module';
 import { EvalModule } from './eval/eval.module';
 import { HealthController } from './health/health.controller';
+import { MetricsModule } from './metrics/metrics.module';
 import { OrdersModule } from './orders/orders.module';
 import { OutboxModule } from './outbox/outbox.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -46,6 +47,7 @@ import { TrackingModule } from './tracking/tracking.module';
     DispatchModule,
     TrackingModule,
     SupportModule,
+    MetricsModule,
   ],
   controllers: [HealthController],
   providers: [
