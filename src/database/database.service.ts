@@ -1,9 +1,10 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(DatabaseService.name);
   private readonly pool: Pool;
 
   constructor(private readonly configService: ConfigService) {
@@ -13,6 +14,9 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       max: 25,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
+    });
+    this.pool.on('error', (err) => {
+      this.logger.error(`Unexpected idle PostgreSQL client error: ${err.message}`);
     });
   }
 

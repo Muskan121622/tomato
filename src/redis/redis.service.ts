@@ -1,9 +1,10 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
+  private readonly logger = new Logger(RedisService.name);
   private readonly client: Redis;
   private readonly subscriber: Redis;
 
@@ -11,6 +12,12 @@ export class RedisService implements OnModuleDestroy {
     const redisUrl = this.configService.getOrThrow<string>('REDIS_URL');
     this.client = new Redis(redisUrl, { maxRetriesPerRequest: null });
     this.subscriber = new Redis(redisUrl, { maxRetriesPerRequest: null });
+    this.client.on('error', (err) =>
+      this.logger.error(`Redis client error: ${err.message}`),
+    );
+    this.subscriber.on('error', (err) =>
+      this.logger.error(`Redis subscriber error: ${err.message}`),
+    );
   }
 
   getClient(): Redis {
