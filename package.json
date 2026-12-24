@@ -24,6 +24,10 @@
     "@nestjs/platform-express": "^11.0.12",
     "@nestjs/swagger": "^11.2.0",
     "@nestjs/throttler": "^6.4.0",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/auto-instrumentations-node": "^0.85.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.303.0",
+    "@opentelemetry/sdk-node": "^0.303.0",
     "bcryptjs": "^3.0.2",
     "bullmq": "^5.45.1",
     "class-transformer": "^0.5.1",
@@ -55,13 +59,19 @@
     "typescript": "^5.8.2"
   },
   "jest": {
-    "moduleFileExtensions": ["js", "json", "ts"],
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     },
-    "collectCoverageFrom": ["**/*.(t|j)s"],
+    "collectCoverageFrom": [
+      "**/*.(t|j)s"
+    ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
   }

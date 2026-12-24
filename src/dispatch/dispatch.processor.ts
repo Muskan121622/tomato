@@ -1,6 +1,12 @@
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import {
+  context,
+  propagation,
+  SpanStatusCode,
+  trace,
+} from '@opentelemetry/api';
 import { Job, Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
 import { DatabaseService } from '../database/database.service';
@@ -15,6 +21,7 @@ export interface DispatchOrderJob {
   lat: number;
   lng: number;
   attempt: number;
+  _trace?: Record<string, string>;
 }
 
 export interface ExpireOfferJob {
@@ -24,11 +31,13 @@ export interface ExpireOfferJob {
   lat: number;
   lng: number;
   attempt: number;
+  _trace?: Record<string, string>;
 }
 
 @Processor(DISPATCH_QUEUE, { concurrency: 10 })
 export class DispatchProcessor extends WorkerHost {
   private readonly logger = new Logger(DispatchProcessor.name);
+  private readonly tracer = trace.getTracer('tomato-dispatch');
 
   constructor(
     private readonly configService: ConfigService,
@@ -40,11 +49,29 @@ export class DispatchProcessor extends WorkerHost {
   }
 
   async process(job: Job<any, any, string>): Promise<void> {
-    if (job.name === 'dispatch-order') {
-      await this.handleDispatchOrder(job.data as DispatchOrderJob);
-    } else if (job.name === 'expire-offer') {
-      await this.handleExpireOffer(job.data as ExpireOfferJob);
-    }
+    const parentCtx = job.data?._trace
+      ? propagation.extract(context.active(), job.data._trace)
+      : context.active();
+
+    return context.with(parentCtx, () =>
+      this.tracer.startActiveSpan(`bullmq.${job.name}`, async (span) => {
+        span.setAttribute('order.id', String(job.data?.order_id ?? ''));
+        span.setAttribute('dispatch.attempt', Number(job.data?.attempt ?? 1));
+        try {
+          if (job.name === 'dispatch-order') {
+            await this.handleDispatchOrder(job.data as DispatchOrderJob);
+          } else if (job.name === 'expire-offer') {
+            await this.handleExpireOffer(job.data as ExpireOfferJob);
+          }
+        } catch (err) {
+          span.recordException(err as Error);
+          span.setStatus({ code: SpanStatusCode.ERROR });
+          throw err;
+        } finally {
+          span.end();
+        }
+      }),
+    );
   }
 
   private getSearchRadiusKm(attempt: number, isSurge = false): number {

@@ -1,5 +1,6 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { context, propagation } from '@opentelemetry/api';
 import { Queue } from 'bullmq';
 import { DatabaseService } from '../database/database.service';
 
@@ -54,9 +55,12 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         for (const row of res.rows) {
           if (row.event_type === 'ORDER_READY') {
             const attempt = Number(row.payload.attempt ?? 1);
+            const traceCarrier: Record<string, string> = {};
+            propagation.inject(context.active(), traceCarrier);
+
             await this.dispatchQueue.add(
               'dispatch-order',
-              row.payload,
+              { ...row.payload, _trace: traceCarrier },
               {
                 jobId: `dispatch_${row.aggregate_id}_attempt_${attempt}`,
                 removeOnComplete: 500,
