@@ -1,0 +1,26 @@
+groups:
+  - name: tomato-live-alerts
+    rules:
+      - alert: DispatchBacklogHigh
+        expr: tomato_outbox_unpublished > 50
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox backlog above 50 for 30s"
+
+      - alert: DispatchQueueFailedJobs
+        expr: tomato_dispatch_queue_jobs{state="failed"} > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "BullMQ dispatch queue has failed jobs"
+
+      - alert: NoOnlineRiders
+        expr: tomato_riders_online == 0 and tomato_orders_total{status="READY"} > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Orders are READY but zero riders are online"
