@@ -195,20 +195,25 @@ export class DispatchProcessor extends WorkerHost {
           return null;
         }
 
-        // Pessimistic lock with SKIP LOCKED:
+        // Pessimistic lock with SKIP LOCKED (EXISTS avoids duplicate rows from joins):
         // Batching bonus: prefer riders already carrying an active order from the same restaurant.
         // Surge-aware: during high demand (isSurge), prioritize riders with more remaining capacity.
         const riderRes = await client.query<{ id: string; batched: boolean }>(
-          `SELECT r.id, (o.restaurant_id = $2) AS batched
+          `SELECT r.id,
+             EXISTS (
+               SELECT 1 FROM assignments a
+               JOIN orders o ON o.id = a.order_id
+               WHERE a.rider_id = r.id AND a.status = 'ACTIVE' AND o.restaurant_id = $2
+             ) AS batched
            FROM riders r
-           LEFT JOIN assignments a
-             ON a.rider_id = r.id AND a.status = 'ACTIVE'
-           LEFT JOIN orders o
-             ON o.id = a.order_id
            WHERE r.id = ANY($1::uuid[])
              AND r.active_orders < r.capacity
            ORDER BY
-             CASE WHEN o.restaurant_id = $2 THEN 0 ELSE 1 END ASC,
+             CASE WHEN EXISTS (
+               SELECT 1 FROM assignments a
+               JOIN orders o ON o.id = a.order_id
+               WHERE a.rider_id = r.id AND a.status = 'ACTIVE' AND o.restaurant_id = $2
+             ) THEN 0 ELSE 1 END ASC,
              CASE WHEN $3::boolean THEN (r.capacity - r.active_orders) ELSE 0 END DESC,
              array_position($1::uuid[], r.id) ASC
            LIMIT 1
