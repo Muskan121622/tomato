@@ -11,6 +11,7 @@ const state = {
   pendingOffer: null,
   eventSource: null,
   riderPositions: new Map(),
+  heartbeatTimer: null,
 };
 
 const el = (id) => document.getElementById(id);
@@ -186,6 +187,20 @@ el('btn-seed').onclick = async () => {
 
     el('btn-order').disabled = false;
     log('Seeded 5 riders, 1 restaurant, 1 customer.');
+
+    // Keep demo riders' 60s heartbeats alive while testing in the UI
+    if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
+    state.heartbeatTimer = setInterval(async () => {
+      for (const r of state.riders) {
+        const pos = state.riderPositions.get(r.id);
+        if (!pos) continue;
+        await api(`/api/riders/${r.id}/location`, {
+          method: 'POST',
+          token: r.token,
+          body: pos,
+        }).catch(() => {});
+      }
+    }, 15_000);
   } catch (err) {
     log('Seed error:', err.message);
   }
@@ -247,6 +262,7 @@ el('btn-accept-rest').onclick = async () => {
     });
     state.order = res;
     el('m-status').textContent = res.status;
+    el('btn-accept-rest').disabled = true;
     el('btn-ready').disabled = false;
     log('Restaurant accepted order.');
   } catch (err) {
@@ -263,6 +279,7 @@ el('btn-ready').onclick = async () => {
     });
     state.order = res;
     el('m-status').textContent = res.status;
+    el('btn-ready').disabled = true;
     log('Order marked READY -> Outbox -> BullMQ dispatching...');
     pollForOffer();
   } catch (err) {
