@@ -11,6 +11,14 @@ const state = {
   eventSource: null,
   riderPositions: new Map(),
   heartbeatTimer: null,
+  autoMoveTimer: null,
+  map: null,
+  markers: {
+    restaurant: null,
+    customer: null,
+    riders: new Map(),
+    routeLine: null,
+  },
 };
 
 const el = (id) => document.getElementById(id);
@@ -47,7 +55,6 @@ async function signWebhookServerSide(payload) {
   return res.signature;
 }
 
-// Health check
 async function checkHealth() {
   const pill = el('health-pill');
   try {
@@ -61,99 +68,87 @@ async function checkHealth() {
   }
 }
 
-// Canvas Radar Map
-const canvas = el('city-canvas');
-const ctx = canvas.getContext('2d');
-
-function toCanvasXY(lat, lng) {
-  const scale = 12000;
-  const x = canvas.width / 2 + (lng - CENTER.lng) * scale;
-  const y = canvas.height / 2 - (lat - CENTER.lat) * scale;
-  return { x, y };
+function makeIcon(cls, label) {
+  return L.divIcon({
+    className: '',
+    html: `<div style="display:flex;align-items:center;gap:4px;"><div class="map-pin ${cls}"></div>${label ? `<span style="color:#e6edf3;font-size:11px;font-weight:600;text-shadow:0 1px 4px #000">${label}</span>` : ''}</div>`,
+    iconSize: [20, 20],
+    iconAnchor: [8, 8],
+  });
 }
 
-function drawMap() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+function initMap() {
+  state.map = L.map('city-map', { zoomControl: true }).setView([CENTER.lat, CENTER.lng], 14);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    maxZoom: 19,
+  }).addTo(state.map);
+}
 
-  // Grid lines
-  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x < canvas.width; x += 40) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+function updateMapMarkers() {
+  if (!state.map) return;
+
+  if (state.restaurant && !state.markers.restaurant) {
+    state.markers.restaurant = L.marker([CENTER.lat, CENTER.lng], {
+      icon: makeIcon('map-pin-rest', 'Restaurant'),
+    }).addTo(state.map);
   }
-  for (let y = 0; y < canvas.height; y += 40) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
-  }
 
-  // Radar rings around restaurant
-  const restXY = toCanvasXY(CENTER.lat, CENTER.lng);
-  [70, 140, 210].forEach((r) => {
-    ctx.beginPath();
-    ctx.arc(restXY.x, restXY.y, r, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255, 122, 69, 0.14)';
-    ctx.stroke();
-  });
-
-  // Customer pin
   if (state.order) {
-    const custXY = toCanvasXY(
-      state.order.delivery_lat ?? CENTER.lat + 0.01,
-      state.order.delivery_lng ?? CENTER.lng + 0.01,
-    );
-    ctx.beginPath();
-    ctx.arc(custXY.x, custXY.y, 7, 0, Math.PI * 2);
-    ctx.fillStyle = '#56d364';
-    ctx.fill();
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '11px Inter';
-    ctx.fillText('Customer', custXY.x + 10, custXY.y + 4);
+    const dLat = state.order.delivery_lat ?? CENTER.lat + 0.009;
+    const dLng = state.order.delivery_lng ?? CENTER.lng + 0.009;
+    if (!state.markers.customer) {
+      state.markers.customer = L.marker([dLat, dLng], {
+        icon: makeIcon('map-pin-cust', 'Customer'),
+      }).addTo(state.map);
+    }
   }
 
-  // Restaurant pin
-  if (state.restaurant) {
-    ctx.beginPath();
-    ctx.arc(restXY.x, restXY.y, 8, 0, Math.PI * 2);
-    ctx.fillStyle = '#ff7a45';
-    ctx.fill();
-    ctx.fillStyle = '#e6edf3';
-    ctx.font = '11px Inter';
-    ctx.fillText('Restaurant', restXY.x + 10, restXY.y + 4);
-  }
-
-  // Riders
   state.riders.forEach((r, idx) => {
     const pos = state.riderPositions.get(r.id);
     if (!pos) return;
-    const xy = toCanvasXY(pos.lat, pos.lng);
     const isAssigned = state.assignedRider?.id === r.id;
-
-    if (isAssigned && state.order) {
-      const target =
-        state.order.status === 'PICKED_UP'
-          ? toCanvasXY(state.order.delivery_lat ?? CENTER.lat + 0.01, state.order.delivery_lng ?? CENTER.lng + 0.01)
-          : restXY;
-      ctx.beginPath();
-      ctx.setLineDash([4, 4]);
-      ctx.moveTo(xy.x, xy.y);
-      ctx.lineTo(target.x, target.y);
-      ctx.strokeStyle = 'rgba(255, 77, 79, 0.7)';
-      ctx.stroke();
-      ctx.setLineDash([]);
+    const cls = isAssigned ? 'map-pin-active' : 'map-pin-rider';
+    const label = `R${idx + 1}`;
+    const existing = state.markers.riders.get(r.id);
+    if (existing) {
+      existing.setLatLng([pos.lat, pos.lng]);
+      existing.setIcon(makeIcon(cls, label));
+    } else {
+      const m = L.marker([pos.lat, pos.lng], { icon: makeIcon(cls, label) }).addTo(state.map);
+      state.markers.riders.set(r.id, m);
     }
-
-    ctx.beginPath();
-    ctx.arc(xy.x, xy.y, isAssigned ? 7 : 5, 0, Math.PI * 2);
-    ctx.fillStyle = isAssigned ? '#ff4d4f' : '#388bfd';
-    ctx.fill();
-    ctx.fillStyle = '#8b949e';
-    ctx.font = '10px JetBrains Mono';
-    ctx.fillText(`R${idx + 1}`, xy.x + 8, xy.y + 3);
   });
 
-  requestAnimationFrame(drawMap);
+  if (state.assignedRider && state.order) {
+    const pos = state.riderPositions.get(state.assignedRider.id);
+    if (pos) {
+      const targetLat =
+        state.order.status === 'PICKED_UP'
+          ? state.order.delivery_lat ?? CENTER.lat + 0.009
+          : CENTER.lat;
+      const targetLng =
+        state.order.status === 'PICKED_UP'
+          ? state.order.delivery_lng ?? CENTER.lng + 0.009
+          : CENTER.lng;
+
+      const latlngs = [
+        [pos.lat, pos.lng],
+        [targetLat, targetLng],
+      ];
+      if (state.markers.routeLine) {
+        state.markers.routeLine.setLatLngs(latlngs);
+      } else {
+        state.markers.routeLine = L.polyline(latlngs, {
+          color: '#ff4d4f',
+          weight: 3,
+          dashArray: '6, 6',
+        }).addTo(state.map);
+      }
+    }
+  }
 }
 
-// Button handlers
 el('btn-seed').onclick = async () => {
   try {
     const res = await api('/api/eval/actors', {
@@ -175,10 +170,10 @@ el('btn-seed').onclick = async () => {
       });
     }
 
+    updateMapMarkers();
     el('btn-order').disabled = false;
     log('Seeded 5 riders, 1 restaurant, 1 customer.');
 
-    // Keep demo riders' 60s heartbeats alive while testing in the UI
     if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
     state.heartbeatTimer = setInterval(async () => {
       for (const r of state.riders) {
@@ -215,6 +210,7 @@ async function createOrder(retry = false) {
   el('btn-order-retry').disabled = false;
   el('btn-pay').disabled = false;
   el('btn-ask-ai').disabled = false;
+  updateMapMarkers();
   connectSSE(order.id);
   log(retry ? 'Idempotent retry returned same order:' : 'Created order:', { id: order.id, total: order.total });
 }
@@ -294,6 +290,43 @@ async function pollForOffer() {
   log('No offer found yet.');
 }
 
+async function moveAssignedRiderStep() {
+  if (!state.assignedRider || !state.order || state.order.status === 'DELIVERED') return;
+  const r = state.assignedRider;
+  const cur = state.riderPositions.get(r.id);
+  const targetLat = state.order.status === 'PICKED_UP' ? state.order.delivery_lat : CENTER.lat;
+  const targetLng = state.order.status === 'PICKED_UP' ? state.order.delivery_lng : CENTER.lng;
+  const next = {
+    lat: cur.lat + (targetLat - cur.lat) * 0.25,
+    lng: cur.lng + (targetLng - cur.lng) * 0.25,
+  };
+  state.riderPositions.set(r.id, next);
+  updateMapMarkers();
+  await api(`/api/riders/${r.id}/location`, {
+    method: 'POST',
+    token: r.token,
+    body: next,
+  });
+}
+
+function setAutoMove(enabled) {
+  if (state.autoMoveTimer) {
+    clearInterval(state.autoMoveTimer);
+    state.autoMoveTimer = null;
+  }
+  const btn = el('btn-auto-move');
+  if (enabled) {
+    btn.textContent = 'Auto-Move: ON';
+    btn.className = 'btn btn-primary';
+    state.autoMoveTimer = setInterval(() => {
+      moveAssignedRiderStep().catch((err) => log('Auto-move error:', err.message));
+    }, 2000);
+  } else {
+    btn.textContent = 'Auto-Move: OFF';
+    btn.className = 'btn btn-ghost';
+  }
+}
+
 el('btn-rider-accept').onclick = async () => {
   try {
     const { rider, offerId } = state.pendingOffer;
@@ -303,33 +336,24 @@ el('btn-rider-accept').onclick = async () => {
     });
     state.assignedRider = rider;
     el('m-rider').textContent = rider.id.slice(0, 8);
+    el('btn-rider-accept').disabled = true;
+    el('btn-auto-move').disabled = false;
     el('btn-move-rider').disabled = false;
     el('btn-pickup').disabled = false;
-    log('Rider accepted offer:', res);
+    updateMapMarkers();
+    setAutoMove(true);
+    log('Rider accepted offer (Auto-Move started):', res);
   } catch (err) {
     log('Rider accept error:', err.message);
   }
 };
 
-el('btn-move-rider').onclick = async () => {
-  try {
-    const r = state.assignedRider;
-    const cur = state.riderPositions.get(r.id);
-    const targetLat = state.order.status === 'PICKED_UP' ? state.order.delivery_lat : CENTER.lat;
-    const targetLng = state.order.status === 'PICKED_UP' ? state.order.delivery_lng : CENTER.lng;
-    const next = {
-      lat: cur.lat + (targetLat - cur.lat) * 0.35,
-      lng: cur.lng + (targetLng - cur.lng) * 0.35,
-    };
-    state.riderPositions.set(r.id, next);
-    await api(`/api/riders/${r.id}/location`, {
-      method: 'POST',
-      token: r.token,
-      body: next,
-    });
-  } catch (err) {
-    log('Move error:', err.message);
-  }
+el('btn-auto-move').onclick = () => {
+  setAutoMove(!state.autoMoveTimer);
+};
+
+el('btn-move-rider').onclick = () => {
+  moveAssignedRiderStep().catch((err) => log('Move error:', err.message));
 };
 
 el('btn-pickup').onclick = async () => {
@@ -341,7 +365,9 @@ el('btn-pickup').onclick = async () => {
     });
     state.order = res;
     el('m-status').textContent = res.status;
+    el('btn-pickup').disabled = true;
     el('btn-deliver').disabled = false;
+    updateMapMarkers();
   } catch (err) {
     log('Pickup error:', err.message);
   }
@@ -355,6 +381,10 @@ el('btn-deliver').onclick = async () => {
       body: { status: 'DELIVERED' },
     });
     state.order = res;
+    setAutoMove(false);
+    el('btn-auto-move').disabled = true;
+    el('btn-move-rider').disabled = true;
+    el('btn-deliver').disabled = true;
     el('m-status').textContent = res.status;
     el('m-eta').textContent = 'Delivered';
   } catch (err) {
@@ -419,10 +449,9 @@ el('btn-ask-ai').onclick = async () => {
 
 el('btn-reset').onclick = () => location.reload();
 
-// GSAP entrance animation
 if (window.gsap) {
   gsap.from('.panel', { y: 18, opacity: 0, duration: 0.5, stagger: 0.08, ease: 'power2.out' });
 }
 
 checkHealth();
-drawMap();
+initMap();

@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -69,7 +71,8 @@
         <p class="step-desc">Poll rider offers, accept atomically, move rider on map, and complete delivery.</p>
         <div class="btn-row">
           <button id="btn-rider-accept" class="btn btn-secondary" disabled>Rider Accept Offer</button>
-          <button id="btn-move-rider" class="btn btn-ghost" disabled>Ping Movement</button>
+          <button id="btn-auto-move" class="btn btn-ghost" disabled>Auto-Move: OFF</button>
+          <button id="btn-move-rider" class="btn btn-ghost" disabled>Ping Once</button>
         </div>
         <div class="btn-row" style="margin-top:8px">
           <button id="btn-pickup" class="btn btn-ghost" disabled>Mark PICKED_UP</button>
@@ -105,7 +108,7 @@
       </div>
 
       <div class="canvas-wrap">
-        <canvas id="city-canvas" width="720" height="400"></canvas>
+        <div id="city-map"></div>
         <div class="canvas-legend">
           <span><i class="dot dot-rest"></i> Restaurant</span>
           <span><i class="dot dot-cust"></i> Customer</span>

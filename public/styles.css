@@ -155,7 +155,19 @@ code {
   overflow: hidden;
   background: #070a0f;
 }
-#city-canvas { width: 100%; height: auto; display: block; }
+#city-map { width: 100%; height: 420px; display: block; background: #070a0f; }
+.leaflet-container { background: #070a0f; font-family: 'Inter', sans-serif; }
+.map-pin {
+  width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff;
+  box-shadow: 0 0 10px rgba(0,0,0,0.8);
+}
+.map-pin-rest { background: #ff7a45; width: 16px; height: 16px; }
+.map-pin-cust { background: #56d364; width: 16px; height: 16px; }
+.map-pin-rider { background: #388bfd; }
+.map-pin-active {
+  background: #ff4d4f; width: 18px; height: 18px;
+  box-shadow: 0 0 16px #ff4d4f;
+}
 .canvas-legend {
   display: flex; gap: 14px; padding: 8px 12px; font-size: 11px; color: var(--muted);
   border-top: 1px solid var(--border); background: rgba(11, 14, 20, 0.9);
