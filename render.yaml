@@ -2,7 +2,7 @@ services:
   - type: web
     name: tomato-live-api
     runtime: docker
-    plan: starter
+    plan: free
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -35,11 +35,11 @@ services:
 
   - type: redis
     name: tomato-live-redis
-    plan: starter
+    plan: free
     ipAllowList: []
 
 databases:
   - name: tomato-live-db
-    plan: starter
+    plan: free
     databaseName: tomato_live
     user: tomato
