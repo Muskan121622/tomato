@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
-import { randomUUID } from 'crypto';
+import { createHmac, randomUUID } from 'crypto';
 import { AuthService } from '../auth/auth.service';
 import { DatabaseService } from '../database/database.service';
 import { RedisService } from '../redis/redis.service';
@@ -142,6 +142,31 @@ export class EvalService {
       riders: ridersOut,
       restaurants: restaurantsOut,
       customers: customersOut,
+    };
+  }
+
+  signWebhook(payload: Record<string, unknown>) {
+    const enabled =
+      this.configService.get<string>('ENABLE_EVAL_ENDPOINTS') === 'true';
+    if (!enabled) {
+      throw new ForbiddenException({
+        code: 'EVAL_DISABLED',
+        message: 'Evaluation endpoints are disabled in this environment',
+      });
+    }
+
+    const secret =
+      this.configService.get<string>('PAYMENT_WEBHOOK_SECRET') ||
+      'whsec_aiopen_r2_test';
+    const rawBody = JSON.stringify(payload);
+    const t = Math.floor(Date.now() / 1000);
+    const v1 = createHmac('sha256', secret)
+      .update(`${t}.${rawBody}`)
+      .digest('hex');
+
+    return {
+      signature: `t=${t},v1=${v1}`,
+      rawBody,
     };
   }
 }

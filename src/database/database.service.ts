@@ -60,4 +60,12 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       return false;
     }
   }
+
+  getPoolStats() {
+    return {
+      total: this.pool.totalCount,
+      idle: this.pool.idleCount,
+      waiting: this.pool.waitingCount,
+    };
+  }
 }

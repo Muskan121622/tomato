@@ -19,4 +19,14 @@ export class EvalController {
   createActors(@Body() dto: CreateEvalActorsDto) {
     return this.evalService.createActors(dto);
   }
+
+  @Post('sign-webhook')
+  @SkipThrottle()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Sign a test payment webhook payload server-side (eval flag gated)',
+  })
+  signWebhook(@Body() body: Record<string, unknown>) {
+    return this.evalService.signWebhook(body);
+  }
 }

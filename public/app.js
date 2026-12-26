@@ -1,4 +1,3 @@
-const WEBHOOK_SECRET = 'whsec_aiopen_r2_test';
 const CENTER = { lat: 22.5726, lng: 88.3639 };
 
 const state = {
@@ -40,21 +39,12 @@ async function api(path, { method = 'GET', token, body, headers = {} } = {}) {
   return data;
 }
 
-async function hmacSignature(rawBody) {
-  const t = Math.floor(Date.now() / 1000);
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw',
-    enc.encode(WEBHOOK_SECRET),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  const sigBuf = await crypto.subtle.sign('HMAC', key, enc.encode(`${t}.${rawBody}`));
-  const hex = Array.from(new Uint8Array(sigBuf))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  return `t=${t},v1=${hex}`;
+async function signWebhookServerSide(payload) {
+  const res = await api('/api/eval/sign-webhook', {
+    method: 'POST',
+    body: payload,
+  });
+  return res.signature;
 }
 
 // Health check
@@ -239,7 +229,7 @@ el('btn-pay').onclick = async () => {
       type: 'payment.succeeded',
       data: { order_id: state.order.id, amount: state.order.total },
     };
-    const sig = await hmacSignature(JSON.stringify(payload));
+    const sig = await signWebhookServerSide(payload);
     const res = await api('/api/payments/webhook', {
       method: 'POST',
       headers: { 'X-Signature': sig },

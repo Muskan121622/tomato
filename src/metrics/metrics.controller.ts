@@ -3,14 +3,17 @@ import { Controller, Get, Header } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Queue } from 'bullmq';
+import { httpMetrics } from '../common/interceptors/logging.interceptor';
 import { DatabaseService } from '../database/database.service';
 import { DISPATCH_QUEUE } from '../outbox/outbox.service';
+import { TrackingService } from '../tracking/tracking.service';
 
 @ApiTags('Observability')
 @Controller('metrics')
 export class MetricsController {
   constructor(
     private readonly db: DatabaseService,
+    private readonly tracking: TrackingService,
     @InjectQueue(DISPATCH_QUEUE) private readonly dispatchQueue: Queue,
   ) {}
 
@@ -72,6 +75,32 @@ export class MetricsController {
       `tomato_dispatch_queue_jobs{state="active"} ${queueCounts.active ?? 0}`,
       `tomato_dispatch_queue_jobs{state="delayed"} ${queueCounts.delayed ?? 0}`,
       `tomato_dispatch_queue_jobs{state="failed"} ${queueCounts.failed ?? 0}`,
+      '# HELP tomato_sse_active_connections Active SSE live tracking subscribers',
+      '# TYPE tomato_sse_active_connections gauge',
+      `tomato_sse_active_connections ${this.tracking.getActiveConnectionCount()}`,
+      '# HELP tomato_db_pool_connections PostgreSQL connection pool state',
+      '# TYPE tomato_db_pool_connections gauge',
+      `tomato_db_pool_connections{state="total"} ${this.db.getPoolStats().total}`,
+      `tomato_db_pool_connections{state="idle"} ${this.db.getPoolStats().idle}`,
+      `tomato_db_pool_connections{state="waiting"} ${this.db.getPoolStats().waiting}`,
+      '# HELP http_requests_total Total HTTP requests by method and status',
+      '# TYPE http_requests_total counter',
+    );
+
+    for (const [key, count] of httpMetrics.requestsByStatus.entries()) {
+      const [method, status] = key.split('|');
+      lines.push(`http_requests_total{method="${method}",status="${status}"} ${count}`);
+    }
+
+    const avgMs =
+      httpMetrics.totalRequests > 0
+        ? (httpMetrics.totalDurationMs / httpMetrics.totalRequests).toFixed(2)
+        : '0';
+
+    lines.push(
+      '# HELP http_request_duration_ms_avg Average HTTP request latency in milliseconds',
+      '# TYPE http_request_duration_ms_avg gauge',
+      `http_request_duration_ms_avg ${avgMs}`,
       '# HELP tomato_process_uptime_seconds Application uptime in seconds',
       '# TYPE tomato_process_uptime_seconds gauge',
       `tomato_process_uptime_seconds ${Math.floor(process.uptime())}`,

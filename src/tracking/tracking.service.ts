@@ -18,6 +18,7 @@ import { calculateDeliveryEta } from './eta.util';
 export class TrackingService implements OnModuleInit, OnModuleDestroy {
   private readonly emitter = new EventEmitter();
   private readonly channelRefCounts = new Map<string, number>();
+  private activeSseConnections = 0;
 
   constructor(
     private readonly db: DatabaseService,
@@ -25,6 +26,10 @@ export class TrackingService implements OnModuleInit, OnModuleDestroy {
     private readonly ordersService: OrdersService,
   ) {
     this.emitter.setMaxListeners(1000);
+  }
+
+  getActiveConnectionCount(): number {
+    return this.activeSseConnections;
   }
 
   onModuleInit(): void {
@@ -63,6 +68,7 @@ export class TrackingService implements OnModuleInit, OnModuleDestroy {
 
     const channel = `order:track:${orderId}`;
     await this.subscribeChannel(channel);
+    this.activeSseConnections++;
 
     const snapshot$ = from([
       {
@@ -118,6 +124,7 @@ export class TrackingService implements OnModuleInit, OnModuleDestroy {
 
     return merge(snapshot$, liveEvents$, keepalive$).pipe(
       finalize(() => {
+        this.activeSseConnections = Math.max(0, this.activeSseConnections - 1);
         void this.unsubscribeChannel(channel);
       }),
     );

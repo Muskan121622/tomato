@@ -7,5 +7,6 @@ import { TrackingService } from './tracking.service';
   imports: [OrdersModule],
   controllers: [TrackingController],
   providers: [TrackingService],
+  exports: [TrackingService],
 })
 export class TrackingModule {}
