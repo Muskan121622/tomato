@@ -294,11 +294,51 @@ async function moveAssignedRiderStep() {
   if (!state.assignedRider || !state.order || state.order.status === 'DELIVERED') return;
   const r = state.assignedRider;
   const cur = state.riderPositions.get(r.id);
-  const targetLat = state.order.status === 'PICKED_UP' ? state.order.delivery_lat : CENTER.lat;
-  const targetLng = state.order.status === 'PICKED_UP' ? state.order.delivery_lng : CENTER.lng;
+  const isPickedUp = state.order.status === 'PICKED_UP';
+  const targetLat = isPickedUp ? state.order.delivery_lat : CENTER.lat;
+  const targetLng = isPickedUp ? state.order.delivery_lng : CENTER.lng;
+
+  const dLat = targetLat - cur.lat;
+  const dLng = targetLng - cur.lng;
+  const dist = Math.hypot(dLat, dLng);
+
+  // Arrived within ~50m of target: auto-advance Zomato/Swiggy lifecycle
+  if (dist < 0.0006) {
+    if (!isPickedUp && state.order.status === 'READY') {
+      const res = await api(`/api/orders/${state.order.id}/status`, {
+        method: 'POST',
+        token: r.token,
+        body: { status: 'PICKED_UP' },
+      });
+      state.order = res;
+      el('m-status').textContent = res.status;
+      el('btn-pickup').disabled = true;
+      el('btn-deliver').disabled = false;
+      updateMapMarkers();
+      log('Rider arrived at restaurant -> Auto-marked PICKED_UP!');
+      return;
+    }
+    if (isPickedUp) {
+      const res = await api(`/api/orders/${state.order.id}/status`, {
+        method: 'POST',
+        token: r.token,
+        body: { status: 'DELIVERED' },
+      });
+      state.order = res;
+      setAutoMove(false);
+      el('btn-auto-move').disabled = true;
+      el('btn-move-rider').disabled = true;
+      el('btn-deliver').disabled = true;
+      el('m-status').textContent = res.status;
+      el('m-eta').textContent = 'Delivered';
+      log('Rider arrived at customer -> Auto-marked DELIVERED!');
+      return;
+    }
+  }
+
   const next = {
-    lat: cur.lat + (targetLat - cur.lat) * 0.25,
-    lng: cur.lng + (targetLng - cur.lng) * 0.25,
+    lat: cur.lat + dLat * 0.3,
+    lng: cur.lng + dLng * 0.3,
   };
   await api(`/api/riders/${r.id}/location`, {
     method: 'POST',
