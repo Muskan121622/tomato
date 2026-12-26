@@ -10,6 +10,7 @@ export const DISPATCH_QUEUE = 'dispatch';
 export class OutboxService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutboxService.name);
   private timer: NodeJS.Timeout | null = null;
+  private reconcileTimer: NodeJS.Timeout | null = null;
   private isPolling = false;
 
   constructor(
@@ -21,12 +22,68 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     this.timer = setInterval(() => {
       void this.pollOnce();
     }, 500);
+    // DB-authoritative recovery: expire any PENDING offers whose delayed BullMQ job was lost on crash
+    this.reconcileTimer = setInterval(() => {
+      void this.reconcileExpiredOffers();
+    }, 10_000);
   }
 
   onModuleDestroy(): void {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    if (this.reconcileTimer) {
+      clearInterval(this.reconcileTimer);
+      this.reconcileTimer = null;
+    }
+  }
+
+  async reconcileExpiredOffers(): Promise<void> {
+    try {
+      const res = await this.db.query<{
+        id: string;
+        order_id: string;
+        rider_id: string;
+        attempt: number;
+        restaurant_id: string;
+        lat: number;
+        lng: number;
+      }>(
+        `WITH expired AS (
+           UPDATE dispatch_offers
+           SET status = 'EXPIRED', responded_at = NOW()
+           WHERE status = 'PENDING' AND expires_at <= NOW()
+           RETURNING id, order_id, rider_id, attempt
+         )
+         SELECT e.id, e.order_id, e.rider_id, e.attempt,
+                o.restaurant_id, r.lat, r.lng
+         FROM expired e
+         JOIN orders o ON o.id = e.order_id
+         JOIN restaurants r ON r.id = o.restaurant_id
+         WHERE o.status = 'READY'`,
+      );
+
+      for (const row of res.rows) {
+        const nextAttempt = row.attempt + 1;
+        await this.dispatchQueue.add(
+          'dispatch-order',
+          {
+            order_id: row.order_id,
+            restaurant_id: row.restaurant_id,
+            lat: row.lat,
+            lng: row.lng,
+            attempt: nextAttempt,
+          },
+          {
+            jobId: `dispatch_${row.order_id}_attempt_${nextAttempt}`,
+            removeOnComplete: 500,
+            removeOnFail: 500,
+          },
+        );
+      }
+    } catch (err) {
+      this.logger.error('Expired offer reconciliation failed', err);
     }
   }
 

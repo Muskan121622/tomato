@@ -197,7 +197,50 @@ export class RidersService implements OnModuleInit, OnModuleDestroy {
     this.assertRiderAccess(user, riderId);
 
     const assignmentResult = await this.db.withTransaction(async (client) => {
-      // 1. Pessimistic lock on rider row (consistent lock order: riders -> orders -> dispatch_offers)
+      // 1. Lock order FIRST (global lock order across codebase: orders -> riders)
+      const offerOrderRes = await client.query<{
+        offer_id: string;
+        offer_status: string;
+        offer_rider_id: string;
+        expires_at: Date;
+        order_id: string;
+        order_status: string;
+      }>(
+        `SELECT d.id AS offer_id,
+                d.status AS offer_status,
+                d.rider_id AS offer_rider_id,
+                d.expires_at,
+                o.id AS order_id,
+                o.status AS order_status
+         FROM dispatch_offers d
+         JOIN orders o ON o.id = d.order_id
+         WHERE d.id = $1
+         FOR UPDATE OF o`,
+        [offerId],
+      );
+
+      if (!offerOrderRes.rowCount || offerOrderRes.rowCount === 0) {
+        throw new NotFoundException({
+          code: 'OFFER_NOT_FOUND',
+          message: 'Dispatch offer not found',
+        });
+      }
+
+      const info = offerOrderRes.rows[0];
+      if (info.offer_rider_id !== riderId) {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'This offer does not belong to you',
+        });
+      }
+      if (info.order_status !== 'READY') {
+        throw new ConflictException({
+          code: 'ORDER_NOT_DISPATCHABLE',
+          message: `Order is no longer READY (status: ${info.order_status})`,
+        });
+      }
+
+      // 2. Lock rider SECOND (consistent lock order: orders -> riders)
       const riderRes = await client.query<{
         id: string;
         active_orders: number;
@@ -226,7 +269,7 @@ export class RidersService implements OnModuleInit, OnModuleDestroy {
         });
       }
 
-      // 2. Atomically claim offer only if PENDING and not expired on server clock
+      // 3. Atomically claim offer only if PENDING and not expired on server clock
       const offerRes = await client.query<{ order_id: string }>(
         `UPDATE dispatch_offers
          SET status = 'ACCEPTED', responded_at = NOW()
@@ -239,30 +282,9 @@ export class RidersService implements OnModuleInit, OnModuleDestroy {
       );
 
       if (!offerRes.rowCount || offerRes.rowCount === 0) {
-        const check = await client.query<{
-          status: string;
-          expires_at: Date;
-          rider_id: string;
-        }>(
-          'SELECT status, expires_at, rider_id FROM dispatch_offers WHERE id = $1',
-          [offerId],
-        );
-        if (!check.rowCount || check.rowCount === 0) {
-          throw new NotFoundException({
-            code: 'OFFER_NOT_FOUND',
-            message: 'Dispatch offer not found',
-          });
-        }
-        const existing = check.rows[0];
-        if (existing.rider_id !== riderId) {
-          throw new ForbiddenException({
-            code: 'FORBIDDEN',
-            message: 'This offer does not belong to you',
-          });
-        }
         if (
-          existing.status === 'EXPIRED' ||
-          new Date(existing.expires_at).getTime() <= Date.now()
+          info.offer_status === 'EXPIRED' ||
+          new Date(info.expires_at).getTime() <= Date.now()
         ) {
           throw new ConflictException({
             code: 'OFFER_EXPIRED',
@@ -271,23 +293,11 @@ export class RidersService implements OnModuleInit, OnModuleDestroy {
         }
         throw new ConflictException({
           code: 'OFFER_ALREADY_HANDLED',
-          message: `Offer is already in status ${existing.status}`,
+          message: `Offer is already in status ${info.offer_status}`,
         });
       }
 
       const orderId = offerRes.rows[0].order_id;
-
-      // 3. Lock order and verify it is still READY (not cancelled)
-      const orderRes = await client.query<{ id: string; status: string }>(
-        'SELECT id, status FROM orders WHERE id = $1 FOR UPDATE',
-        [orderId],
-      );
-      if (!orderRes.rowCount || orderRes.rows[0].status !== 'READY') {
-        throw new ConflictException({
-          code: 'ORDER_NOT_DISPATCHABLE',
-          message: `Order is no longer READY (status: ${orderRes.rows[0]?.status})`,
-        });
-      }
 
       // 4. Create assignment (protected by uq_active_assignment_per_order partial unique index)
       const assignmentId = randomUUID();

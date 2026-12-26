@@ -59,10 +59,27 @@ describe('RidersService', () => {
 
   it('rejects offer acceptance when rider is at capacity', async () => {
     const mockClient = {
-      query: jest.fn().mockResolvedValueOnce({
-        rowCount: 1,
-        rows: [{ id: 'rider-1', active_orders: 2, capacity: 2, is_online: true }],
-      }),
+      query: jest
+        .fn()
+        // 1. Lock order first (JOIN dispatch_offers + orders)
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [
+            {
+              offer_id: 'offer-1',
+              offer_status: 'PENDING',
+              offer_rider_id: 'rider-1',
+              expires_at: new Date(Date.now() + 20_000),
+              order_id: 'ord-1',
+              order_status: 'READY',
+            },
+          ],
+        })
+        // 2. Lock rider second -> at capacity
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [{ id: 'rider-1', active_orders: 2, capacity: 2, is_online: true }],
+        }),
     };
 
     const service = createService({
@@ -78,24 +95,27 @@ describe('RidersService', () => {
     const mockClient = {
       query: jest
         .fn()
-        // SELECT riders FOR UPDATE
-        .mockResolvedValueOnce({
-          rowCount: 1,
-          rows: [{ id: 'rider-1', active_orders: 0, capacity: 2, is_online: true }],
-        })
-        // UPDATE dispatch_offers WHERE expires_at > NOW() -> 0 rows
-        .mockResolvedValueOnce({ rowCount: 0, rows: [] })
-        // SELECT dispatch_offers fallback check
+        // 1. Lock order first (JOIN dispatch_offers + orders)
         .mockResolvedValueOnce({
           rowCount: 1,
           rows: [
             {
-              status: 'PENDING',
+              offer_id: 'offer-1',
+              offer_status: 'PENDING',
+              offer_rider_id: 'rider-1',
               expires_at: new Date(Date.now() - 5000),
-              rider_id: 'rider-1',
+              order_id: 'ord-1',
+              order_status: 'READY',
             },
           ],
-        }),
+        })
+        // 2. Lock rider second
+        .mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [{ id: 'rider-1', active_orders: 0, capacity: 2, is_online: true }],
+        })
+        // 3. UPDATE dispatch_offers WHERE expires_at > NOW() -> 0 rows
+        .mockResolvedValueOnce({ rowCount: 0, rows: [] }),
     };
 
     const service = createService({

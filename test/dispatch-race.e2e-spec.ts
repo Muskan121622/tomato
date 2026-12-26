@@ -173,4 +173,86 @@ describe('Tomato Live Concurrency & Dispatch Races (e2e)', () => {
       riderRow.rows[0].capacity,
     );
   }, 30_000);
+
+  it('rejects late offer acceptance after expiry, blocks cross-customer access, and handles payment after cancel', async () => {
+    const actorsRes = await request(app.getHttpServer())
+      .post('/api/eval/actors')
+      .send({
+        riders: 1,
+        restaurants: 1,
+        customers: 2,
+        near: { lat: 22.5726, lng: 88.3639 },
+        rider_capacity: 1,
+      })
+      .expect(200);
+
+    const cust1 = actorsRes.body.customers[0];
+    const cust2 = actorsRes.body.customers[1];
+    const rest = actorsRes.body.restaurants[0];
+    const rider = actorsRes.body.riders[0];
+
+    // Create order as cust1
+    const ordRes = await request(app.getHttpServer())
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust1.token}`)
+      .send({ restaurant_id: rest.id, items: [{ name: 'Burger', price: 200, quantity: 1 }] })
+      .expect(201);
+    const orderId = ordRes.body.id;
+
+    // Cross-customer authorization check (Case 19)
+    await request(app.getHttpServer())
+      .get(`/api/orders/${orderId}`)
+      .set('Authorization', `Bearer ${cust2.token}`)
+      .expect(403);
+
+    // Cancel order, then send late payment webhook (Case 9)
+    await request(app.getHttpServer())
+      .post(`/api/orders/${orderId}/status`)
+      .set('Authorization', `Bearer ${cust1.token}`)
+      .send({ status: 'CANCELLED' })
+      .expect(201);
+
+    const lateWebhook = {
+      id: `evt_late_${Date.now()}`,
+      type: 'payment.succeeded',
+      data: { order_id: orderId, amount: 200 },
+    };
+    const { header } = signWebhook(lateWebhook);
+    const payRes = await request(app.getHttpServer())
+      .post('/api/payments/webhook')
+      .set('X-Signature', header)
+      .send(lateWebhook)
+      .expect(200);
+    expect(payRes.body.status).toBe('REFUND_REQUIRED');
+
+    const cancelledOrder = await request(app.getHttpServer())
+      .get(`/api/orders/${orderId}`)
+      .set('Authorization', `Bearer ${cust1.token}`)
+      .expect(200);
+    expect(cancelledOrder.body.status).toBe('CANCELLED');
+
+    // Late offer acceptance test (Case 3): insert an already-expired offer and try accepting
+    const ord2Res = await request(app.getHttpServer())
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${cust1.token}`)
+      .send({ restaurant_id: rest.id, items: [{ name: 'Fries', price: 150, quantity: 1 }] })
+      .expect(201);
+    const ord2Id = ord2Res.body.id;
+    await db.query(
+      `UPDATE orders SET status = 'READY', payment_status = 'SUCCEEDED' WHERE id = $1`,
+      [ord2Id],
+    );
+    const expiredOfferId = '11111111-1111-4111-8111-111111111111';
+    await db.query(
+      `INSERT INTO dispatch_offers (id, order_id, rider_id, status, attempt, expires_at)
+       VALUES ($1, $2, $3, 'PENDING', 1, NOW() - INTERVAL '10 seconds')
+       ON CONFLICT DO NOTHING`,
+      [expiredOfferId, ord2Id, rider.id],
+    );
+
+    await request(app.getHttpServer())
+      .post(`/api/riders/${rider.id}/offers/${expiredOfferId}/accept`)
+      .set('Authorization', `Bearer ${rider.token}`)
+      .expect(409);
+  }, 30_000);
 });
