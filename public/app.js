@@ -300,8 +300,6 @@ async function moveAssignedRiderStep() {
     lat: cur.lat + (targetLat - cur.lat) * 0.25,
     lng: cur.lng + (targetLng - cur.lng) * 0.25,
   };
-  state.riderPositions.set(r.id, next);
-  updateMapMarkers();
   await api(`/api/riders/${r.id}/location`, {
     method: 'POST',
     token: r.token,
@@ -403,11 +401,19 @@ function connectSSE(orderId) {
   };
   es.addEventListener('snapshot', (e) => {
     const d = JSON.parse(e.data);
+    if (d.rider_id && d.location) {
+      state.riderPositions.set(d.rider_id, { lat: d.location.lat, lng: d.location.lng });
+      updateMapMarkers();
+    }
     if (d.eta) el('m-eta').textContent = `${d.eta.eta_minutes} min (${d.eta.distance_km} km)`;
     log('SSE snapshot:', d);
   });
   es.addEventListener('rider.location', (e) => {
     const d = JSON.parse(e.data);
+    if (d.rider_id) {
+      state.riderPositions.set(d.rider_id, { lat: d.lat, lng: d.lng });
+      updateMapMarkers();
+    }
     if (d.eta) el('m-eta').textContent = `${d.eta.eta_minutes} min (${d.eta.distance_km} km)`;
     log('SSE rider.location:', { lat: d.lat.toFixed(4), lng: d.lng.toFixed(4), eta: d.eta?.eta_minutes });
   });
