@@ -2,8 +2,10 @@
 
 A production-grade, high-concurrency food delivery dispatch, rider location ingestion, live SSE tracking, signed payment webhook, and grounded AI support backend built with **NestJS**, **PostgreSQL**, **Redis**, and **BullMQ**.
 
-OpenAPI (Swagger) docs: `/docs`  
-Health check: `/health`
+**Live Deployment:** https://tomato-live-api-8d8h.onrender.com  
+**OpenAPI (Swagger) Docs:** https://tomato-live-api-8d8h.onrender.com/docs  
+**Health Check:** https://tomato-live-api-8d8h.onrender.com/health  
+**Prometheus Metrics:** https://tomato-live-api-8d8h.onrender.com/metrics
 
 ---
 
