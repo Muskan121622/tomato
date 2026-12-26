@@ -79,8 +79,8 @@ function makeIcon(cls, label) {
 
 function initMap() {
   state.map = L.map('city-map', { zoomControl: true }).setView([CENTER.lat, CENTER.lng], 14);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
     maxZoom: 19,
   }).addTo(state.map);
 }
