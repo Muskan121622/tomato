@@ -16,13 +16,12 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 COPY package*.json ./
-RUN npm ci --omit=dev && npm install tsx
+RUN npm ci --omit=dev
 
 COPY --from=builder /app/dist ./dist
 COPY public ./public
 COPY src/database/migrations ./dist/database/migrations
-COPY src/database/migrate.ts ./src/database/migrate.ts
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "npx tsx src/database/migrate.ts && node dist/main"]
+CMD ["sh", "-c", "node dist/database/migrate.js && node dist/main"]
