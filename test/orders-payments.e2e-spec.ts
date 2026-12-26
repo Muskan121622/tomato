@@ -13,6 +13,7 @@ describe('Level 1 & 4: Orders, Idempotency, State Machine & Webhook Security (e2
 
   beforeAll(async () => {
     process.env.ENABLE_EVAL_ENDPOINTS = 'true';
+    process.env.ENABLE_EVAL_INLINE_PRICING = 'true';
     process.env.PAYMENT_WEBHOOK_SECRET = secret;
 
     const moduleRef = await Test.createTestingModule({
@@ -144,5 +145,37 @@ describe('Level 1 & 4: Orders, Idempotency, State Machine & Webhook Security (e2
       [[...ids][0]],
     );
     expect(Number(dbCount.rows[0].cnt)).toBe(1);
+
+    // 5. Normal registered customer cannot submit client-controlled price -> 400
+    const normalCust = await request(app.getHttpServer())
+      .post('/api/auth/register')
+      .send({
+        name: 'Real Customer',
+        email: `real.cust.${Date.now()}@gmail.com`,
+        password: 'Password123!',
+        role: 'customer',
+      })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${normalCust.body.access_token}`)
+      .send({ restaurant_id: rest.id, items: [{ name: 'Hack', price: 1, quantity: 1 }] })
+      .expect(400);
+
+    // Normal customer using real DB menu_item_id gets authoritative DB price (250 * 2 = 500)
+    const menuRes = await db.query<{ id: string }>(
+      `SELECT id FROM menu_items WHERE restaurant_id = $1 LIMIT 1`,
+      [rest.id],
+    );
+    const realOrd = await request(app.getHttpServer())
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${normalCust.body.access_token}`)
+      .send({
+        restaurant_id: rest.id,
+        items: [{ item_id: menuRes.rows[0].id, price: 1, quantity: 2 }],
+      })
+      .expect(201);
+    expect(realOrd.body.total).toBe(500);
   });
 });

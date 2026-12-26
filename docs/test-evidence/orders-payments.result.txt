@@ -1,17 +1,17 @@
-﻿node.exe : PASS test/orders-payments.e2e-spec.ts (7.892 s)
+﻿node.exe : PASS test/orders-payments.e2e-spec.ts (12.761 s)
 At C:\Program Files\nodejs\npx.ps1:29 char:3
 +   & $NODE_EXE $NPX_CLI_JS $args
 +   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (PASS test/order...ec.ts (7.892 s):String) [], RemoteException
+    + CategoryInfo          : NotSpecified: (PASS test/order...c.ts (12.761 s):String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
  
   Level 1 & 4: Orders, Idempotency, State Machine & Webhook Security (e2e)
-    √ enforces idempotency conflict (409), state machine bounds, and HMAC webhook security (514 ms)
+    √ enforces idempotency conflict (409), state machine bounds, and HMAC webhook security (822 ms)
 
 Test Suites: 1 passed, 1 total
 Tests:       1 passed, 1 total
 Snapshots:   0 total
-Time:        8.178 s, estimated 11 s
+Time:        13.122 s
 Ran all test suites matching /test\\orders-payments.e2e-spec.ts/i.
 Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after 
 all tests finished?

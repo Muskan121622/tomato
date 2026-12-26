@@ -51,7 +51,8 @@ export class OrdersService {
       .update(JSON.stringify(dto))
       .digest('hex');
     const allowInlineEval =
-      this.configService.get<string>('ENABLE_EVAL_ENDPOINTS') === 'true';
+      this.configService.get<string>('ENABLE_EVAL_INLINE_PRICING') === 'true' &&
+      user.email.endsWith('@tomato.test');
 
     const result = await this.db.withTransaction(async (client) => {
       if (normalizedKey) {

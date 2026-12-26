@@ -28,6 +28,8 @@ services:
         value: 300
       - key: ENABLE_EVAL_ENDPOINTS
         value: true
+      - key: ENABLE_EVAL_INLINE_PRICING
+        value: true
       - key: DISPATCH_OFFER_TTL_SECONDS
         value: 30
       - key: RIDER_OFFLINE_TTL_SECONDS
