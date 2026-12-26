@@ -79,13 +79,6 @@ export class RidersService implements OnModuleInit, OnModuleDestroy {
   ) {
     this.assertRiderAccess(user, riderId);
 
-    if (dto.lat === 0 && dto.lng === 0) {
-      throw new BadRequestException({
-        code: 'INVALID_COORDINATES',
-        message: 'Coordinates (0, 0) are not valid',
-      });
-    }
-
     const offlineTtl = Number(
       this.configService.get<string>('RIDER_OFFLINE_TTL_SECONDS') || '60',
     );

@@ -1,0 +1,17 @@
+﻿node.exe : PASS test/reliability.e2e-spec.ts (11.347 s)
+At C:\Program Files\nodejs\npx.ps1:29 char:3
++   & $NODE_EXE $NPX_CLI_JS $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (PASS test/relia...c.ts (11.347 s):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  Level 6: Reliability, Reconciliation, Metrics & DB Invariants (e2e)
+    √ exposes /health, /metrics gauges, and reconciles expired offers after simulated worker crash (224 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        11.725 s
+Ran all test suites matching /test\\reliability.e2e-spec.ts/i.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after 
+all tests finished?

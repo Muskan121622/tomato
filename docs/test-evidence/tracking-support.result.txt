@@ -1,0 +1,15 @@
+﻿node.exe : PASS test/tracking-support.e2e-spec.ts (10.308 s)
+At C:\Program Files\nodejs\npx.ps1:29 char:3
++   & $NODE_EXE $NPX_CLI_JS $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (PASS test/track...c.ts (10.308 s):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  Level 1 & 4: Rider Location, Tracking & Grounded AI Support (e2e)
+    √ validates GPS bounds, ignores stale timestamps, stores Redis GEO/TTL, and grounds AI support (282 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        10.757 s
+Ran all test suites matching /test\\tracking-support.e2e-spec.ts/i.

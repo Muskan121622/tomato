@@ -1,0 +1,17 @@
+﻿node.exe : PASS test/dispatch-race.e2e-spec.ts (9.283 s)
+At C:\Program Files\nodejs\npx.ps1:29 char:3
++   & $NODE_EXE $NPX_CLI_JS $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (PASS test/dispa...ec.ts (9.283 s):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  Tomato Live Concurrency & Dispatch Races (e2e)
+    √ enforces idempotency, payment gate, and zero double-assignment under parallel accept (599 ms)
+    √ rejects late offer acceptance after expiry, blocks cross-customer access, and handles payment after cancel (126 
+ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       2 passed, 2 total
+Snapshots:   0 total
+Time:        9.634 s
+Ran all test suites matching /test\\dispatch-race.e2e-spec.ts/i.

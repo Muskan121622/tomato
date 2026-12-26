@@ -1,0 +1,15 @@
+﻿node.exe : PASS test/auth-rbac.e2e-spec.ts (14.643 s)
+At C:\Program Files\nodejs\npx.ps1:29 char:3
++   & $NODE_EXE $NPX_CLI_JS $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (PASS test/auth-...c.ts (14.643 s):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  Level 1 & 4: Auth, Registration & RBAC (e2e)
+    √ registers customer, restaurant, and rider; rejects duplicate/malformed; enforces JWT & RBAC (651 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        15.112 s
+Ran all test suites matching /test\\auth-rbac.e2e-spec.ts/i.

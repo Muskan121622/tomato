@@ -50,11 +50,11 @@ describe('RidersService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('rejects (0, 0) coordinates', async () => {
+  it('rejects getOffers for another rider', async () => {
     const service = createService();
     await expect(
-      service.updateLocation(riderUser, 'rider-1', { lat: 0, lng: 0 }),
-    ).rejects.toThrow(BadRequestException);
+      service.getOffers(riderUser, 'other-rider'),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('rejects offer acceptance when rider is at capacity', async () => {

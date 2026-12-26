@@ -1,0 +1,15 @@
+﻿node.exe : PASS test/orders-payments.e2e-spec.ts (10.917 s)
+At C:\Program Files\nodejs\npx.ps1:29 char:3
++   & $NODE_EXE $NPX_CLI_JS $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (PASS test/order...c.ts (10.917 s):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  Level 1 & 4: Orders, Idempotency, State Machine & Webhook Security (e2e)
+    √ enforces idempotency conflict (409), state machine bounds, and HMAC webhook security (300 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       1 passed, 1 total
+Snapshots:   0 total
+Time:        11.252 s
+Ran all test suites matching /test\\orders-payments.e2e-spec.ts/i.
