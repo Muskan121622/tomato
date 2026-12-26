@@ -1,6 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { createHmac } from 'crypto';
+import { createHmac, randomUUID } from 'crypto';
 import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/http-exception.filter';
@@ -47,7 +47,7 @@ describe('Tomato Live Concurrency & Dispatch Races (e2e)', () => {
         riders: 2,
         restaurants: 1,
         customers: 1,
-        near: { lat: 22.5726, lng: 88.3639 },
+        near: { lat: 19.076, lng: 72.8777 },
         rider_capacity: 1,
       })
       .expect(200);
@@ -242,7 +242,7 @@ describe('Tomato Live Concurrency & Dispatch Races (e2e)', () => {
       `UPDATE orders SET status = 'READY', payment_status = 'SUCCEEDED' WHERE id = $1`,
       [ord2Id],
     );
-    const expiredOfferId = '11111111-1111-4111-8111-111111111111';
+    const expiredOfferId = randomUUID();
     await db.query(
       `INSERT INTO dispatch_offers (id, order_id, rider_id, status, attempt, expires_at)
        VALUES ($1, $2, $3, 'PENDING', 1, NOW() - INTERVAL '10 seconds')
