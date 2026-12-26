@@ -41,46 +41,50 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
 
   async reconcileExpiredOffers(): Promise<void> {
     try {
-      const res = await this.db.query<{
-        id: string;
-        order_id: string;
-        rider_id: string;
-        attempt: number;
-        restaurant_id: string;
-        lat: number;
-        lng: number;
-      }>(
-        `WITH expired AS (
-           UPDATE dispatch_offers
-           SET status = 'EXPIRED', responded_at = NOW()
-           WHERE status = 'PENDING' AND expires_at <= NOW()
-           RETURNING id, order_id, rider_id, attempt
-         )
-         SELECT e.id, e.order_id, e.rider_id, e.attempt,
-                o.restaurant_id, r.lat, r.lng
-         FROM expired e
-         JOIN orders o ON o.id = e.order_id
-         JOIN restaurants r ON r.id = o.restaurant_id
-         WHERE o.status = 'READY'`,
-      );
-
-      for (const row of res.rows) {
-        const nextAttempt = row.attempt + 1;
-        await this.dispatchQueue.add(
-          'dispatch-order',
-          {
-            order_id: row.order_id,
-            restaurant_id: row.restaurant_id,
-            lat: row.lat,
-            lng: row.lng,
-            attempt: nextAttempt,
-          },
-          {
-            jobId: `dispatch_${row.order_id}_attempt_${nextAttempt}`,
-            removeOnComplete: 500,
-            removeOnFail: 500,
-          },
+      const reconciledCount = await this.db.withTransaction(async (client) => {
+        const res = await client.query<{
+          order_id: string;
+          attempt: number;
+          restaurant_id: string;
+          lat: number;
+          lng: number;
+        }>(
+          `WITH expired AS (
+             UPDATE dispatch_offers
+             SET status = 'EXPIRED', responded_at = NOW()
+             WHERE status = 'PENDING' AND expires_at <= NOW()
+             RETURNING id, order_id, rider_id, attempt
+           )
+           SELECT e.order_id, e.attempt, o.restaurant_id, r.lat, r.lng
+           FROM expired e
+           JOIN orders o ON o.id = e.order_id
+           JOIN restaurants r ON r.id = o.restaurant_id
+           WHERE o.status = 'READY'`,
         );
+
+        for (const row of res.rows) {
+          const nextAttempt = row.attempt + 1;
+          await client.query(
+            `INSERT INTO outbox_events (event_type, aggregate_id, payload)
+             VALUES ('ORDER_READY', $1, $2::jsonb)`,
+            [
+              row.order_id,
+              JSON.stringify({
+                order_id: row.order_id,
+                restaurant_id: row.restaurant_id,
+                lat: row.lat,
+                lng: row.lng,
+                attempt: nextAttempt,
+              }),
+            ],
+          );
+        }
+
+        return res.rows.length;
+      });
+
+      if (reconciledCount > 0) {
+        void this.pollOnce();
       }
     } catch (err) {
       this.logger.error('Expired offer reconciliation failed', err);

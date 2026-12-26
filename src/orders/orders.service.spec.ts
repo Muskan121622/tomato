@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { DatabaseService } from '../database/database.service';
 import { OutboxService } from '../outbox/outbox.service';
@@ -29,8 +30,9 @@ describe('OrdersService state machine', () => {
       getClient: () => ({ publish: jest.fn() }),
     } as unknown as RedisService;
 
+    const config = { get: () => 'true' } as unknown as ConfigService;
     const outbox = { pollOnce: jest.fn() } as unknown as OutboxService;
-    return new OrdersService(db, redis, outbox);
+    return new OrdersService(config, db, redis, outbox);
   }
 
   it('blocks restaurant from accepting an unpaid order', async () => {

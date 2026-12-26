@@ -147,11 +147,11 @@ export class EvalService {
 
   signWebhook(payload: Record<string, unknown>) {
     const enabled =
-      this.configService.get<string>('ENABLE_EVAL_ENDPOINTS') === 'true';
+      this.configService.get<string>('ENABLE_EVAL_SIGNING') === 'true';
     if (!enabled) {
       throw new ForbiddenException({
-        code: 'EVAL_DISABLED',
-        message: 'Evaluation endpoints are disabled in this environment',
+        code: 'EVAL_SIGNING_DISABLED',
+        message: 'Evaluation webhook signing helper is disabled in this environment',
       });
     }
 

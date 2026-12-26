@@ -58,52 +58,78 @@ export class TrackingService implements OnModuleInit, OnModuleDestroy {
     const deliveryLat = order.delivery_lat ?? restaurant.lat + 0.01;
     const deliveryLng = order.delivery_lng ?? restaurant.lng + 0.01;
 
-    const initialSnapshot = await this.buildSnapshot(
-      order,
-      restaurant.lat,
-      restaurant.lng,
-      deliveryLat,
-      deliveryLng,
-    );
-
     const channel = `order:track:${orderId}`;
+    // Subscribe & buffer incoming events BEFORE building snapshot so zero updates are missed
+    const bufferedRaw: string[] = [];
+    let buffering = true;
+    const bufferListener = (raw: string) => {
+      if (buffering) bufferedRaw.push(raw);
+    };
+    this.emitter.on(channel, bufferListener);
     await this.subscribeChannel(channel);
     this.activeSseConnections++;
+
+    let initialSnapshot: Awaited<ReturnType<TrackingService['buildSnapshot']>>;
+    try {
+      initialSnapshot = await this.buildSnapshot(
+        order,
+        restaurant.lat,
+        restaurant.lng,
+        deliveryLat,
+        deliveryLng,
+      );
+    } catch (err) {
+      buffering = false;
+      this.emitter.off(channel, bufferListener);
+      this.activeSseConnections = Math.max(0, this.activeSseConnections - 1);
+      await this.unsubscribeChannel(channel);
+      throw err;
+    }
+
+    const toMessageEvent = (raw: string): MessageEvent | null => {
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        if (
+          parsed.type === 'rider.location' &&
+          typeof parsed.lat === 'number' &&
+          typeof parsed.lng === 'number'
+        ) {
+          parsed.eta = calculateDeliveryEta({
+            orderStatus: order.status,
+            riderLat: parsed.lat,
+            riderLng: parsed.lng,
+            restaurantLat: restaurant.lat,
+            restaurantLng: restaurant.lng,
+            deliveryLat,
+            deliveryLng,
+          });
+        }
+        return {
+          type: String(parsed.type || 'update'),
+          data: parsed,
+        };
+      } catch {
+        return null;
+      }
+    };
 
     const snapshot$ = from([
       {
         type: 'snapshot',
         data: initialSnapshot,
       } satisfies MessageEvent,
+      ...bufferedRaw
+        .map(toMessageEvent)
+        .filter((ev): ev is MessageEvent => ev !== null),
     ]);
 
     const liveEvents$ = new Observable<MessageEvent>((observer) => {
+      buffering = false;
+      this.emitter.off(channel, bufferListener);
+
       const listener = (raw: string) => {
-        try {
-          const parsed = JSON.parse(raw) as Record<string, unknown>;
-          if (
-            parsed.type === 'rider.location' &&
-            typeof parsed.lat === 'number' &&
-            typeof parsed.lng === 'number'
-          ) {
-            const eta = calculateDeliveryEta({
-              orderStatus: order.status,
-              riderLat: parsed.lat,
-              riderLng: parsed.lng,
-              restaurantLat: restaurant.lat,
-              restaurantLng: restaurant.lng,
-              deliveryLat,
-              deliveryLng,
-            });
-            parsed.eta = eta;
-          }
-          observer.next({
-            type: String(parsed.type || 'update'),
-            data: parsed,
-          });
-        } catch {
-          // Ignore malformed pub/sub message
-        }
+        const ev = toMessageEvent(raw);
+        if (ev) observer.next(ev);
       };
 
       this.emitter.on(channel, listener);

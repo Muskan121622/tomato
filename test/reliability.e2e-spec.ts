@@ -45,6 +45,7 @@ describe('Level 6: Reliability, Reconciliation, Metrics & DB Invariants (e2e)', 
     expect(metrics.text).toContain('tomato_dispatch_queue_jobs');
     expect(metrics.text).toContain('tomato_db_pool_connections');
     expect(metrics.text).toContain('tomato_sse_active_connections');
+    expect(metrics.text).toContain('http_request_duration_ms_bucket');
 
     // 3. Reconciliation sweep recovers an expired PENDING offer left by a crashed worker
     const actors = await request(app.getHttpServer())

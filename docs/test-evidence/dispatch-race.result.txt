@@ -1,17 +1,19 @@
-﻿node.exe : PASS test/dispatch-race.e2e-spec.ts (9.283 s)
+﻿node.exe : PASS test/dispatch-race.e2e-spec.ts (8.169 s)
 At C:\Program Files\nodejs\npx.ps1:29 char:3
 +   & $NODE_EXE $NPX_CLI_JS $args
 +   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (PASS test/dispa...ec.ts (9.283 s):String) [], RemoteException
+    + CategoryInfo          : NotSpecified: (PASS test/dispa...ec.ts (8.169 s):String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
  
   Tomato Live Concurrency & Dispatch Races (e2e)
-    √ enforces idempotency, payment gate, and zero double-assignment under parallel accept (599 ms)
-    √ rejects late offer acceptance after expiry, blocks cross-customer access, and handles payment after cancel (126 
+    √ enforces idempotency, payment gate, and zero double-assignment under parallel accept (585 ms)
+    √ rejects late offer acceptance after expiry, blocks cross-customer access, and handles payment after cancel (228 
 ms)
 
 Test Suites: 1 passed, 1 total
 Tests:       2 passed, 2 total
 Snapshots:   0 total
-Time:        9.634 s
+Time:        8.453 s, estimated 10 s
 Ran all test suites matching /test\\dispatch-race.e2e-spec.ts/i.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after 
+all tests finished?

@@ -64,9 +64,11 @@ export class PaymentsService {
       });
     }
 
-    const secret =
-      this.configService.get<string>('PAYMENT_WEBHOOK_SECRET') ||
-      'whsec_aiopen_r2_test';
+    const isProd = this.configService.get<string>('NODE_ENV') === 'production';
+    const secret = isProd
+      ? this.configService.getOrThrow<string>('PAYMENT_WEBHOOK_SECRET')
+      : this.configService.get<string>('PAYMENT_WEBHOOK_SECRET') ||
+        'whsec_aiopen_r2_test';
 
     const signedPayload = `${timestampStr}.${rawBody.toString('utf8')}`;
     const expectedHex = createHmac('sha256', secret)

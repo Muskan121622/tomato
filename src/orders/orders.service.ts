@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { createHash, randomUUID } from 'crypto';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { DatabaseService } from '../database/database.service';
@@ -33,6 +34,7 @@ export interface OrderRow {
 @Injectable()
 export class OrdersService {
   constructor(
+    private readonly configService: ConfigService,
     private readonly db: DatabaseService,
     private readonly redis: RedisService,
     private readonly outbox: OutboxService,
@@ -48,9 +50,16 @@ export class OrdersService {
     const requestHash = createHash('sha256')
       .update(JSON.stringify(dto))
       .digest('hex');
+    const allowInlineEval =
+      this.configService.get<string>('ENABLE_EVAL_ENDPOINTS') === 'true';
 
     const result = await this.db.withTransaction(async (client) => {
       if (normalizedKey) {
+        // Transaction-scoped advisory lock prevents concurrent duplicate orders for same key
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+          `${user.userId}:${route}:${normalizedKey}`,
+        ]);
+
         const existing = await client.query<{
           request_hash: string;
           status_code: number;
@@ -138,6 +147,12 @@ export class OrdersService {
             }
             unitPrice = menuRes.rows[0].price;
             itemName = menuRes.rows[0].name;
+          } else if (!allowInlineEval) {
+            throw new BadRequestException({
+              code: 'MENU_ITEM_REQUIRED',
+              message:
+                'Each order item must specify a valid menu item_id for server-side pricing',
+            });
           }
 
           if (unitPrice === undefined || unitPrice === null) {
@@ -154,6 +169,12 @@ export class OrdersService {
           });
         }
       } else {
+        if (!allowInlineEval) {
+          throw new BadRequestException({
+            code: 'EMPTY_ITEMS',
+            message: 'Order must contain at least one menu item',
+          });
+        }
         const fallbackTotal = Math.round(dto.total ?? dto.amount ?? 250);
         calculatedTotal = fallbackTotal;
         resolvedItems.push({

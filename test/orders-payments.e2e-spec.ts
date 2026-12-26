@@ -4,9 +4,11 @@ import { createHmac } from 'crypto';
 import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/http-exception.filter';
+import { DatabaseService } from '../src/database/database.service';
 
 describe('Level 1 & 4: Orders, Idempotency, State Machine & Webhook Security (e2e)', () => {
   let app: INestApplication;
+  let db: DatabaseService;
   const secret = 'whsec_aiopen_r2_test';
 
   beforeAll(async () => {
@@ -21,6 +23,8 @@ describe('Level 1 & 4: Orders, Idempotency, State Machine & Webhook Security (e2
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     app.useGlobalFilters(new AllExceptionsFilter());
     await app.init();
+
+    db = app.get(DatabaseService);
   }, 30_000);
 
   afterAll(async () => {
@@ -119,5 +123,26 @@ describe('Level 1 & 4: Orders, Idempotency, State Machine & Webhook Security (e2
       .send(evt)
       .expect(200);
     expect(dup.body.duplicate).toBe(true);
+
+    // 4. 20-way concurrent same-key idempotency race -> exactly 1 order row
+    const raceKey = `race-idem-${Date.now()}`;
+    const concurrentReqs = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        request(app.getHttpServer())
+          .post('/api/orders')
+          .set('Authorization', `Bearer ${cust.token}`)
+          .set('Idempotency-Key', raceKey)
+          .send({ restaurant_id: rest.id, items: [{ name: 'Idli', price: 80, quantity: 1 }] }),
+      ),
+    );
+    const ids = new Set(concurrentReqs.map((r) => r.body.id));
+    expect(concurrentReqs.every((r) => r.status === 201)).toBe(true);
+    expect(ids.size).toBe(1);
+
+    const dbCount = await db.query<{ cnt: string }>(
+      `SELECT COUNT(*)::text AS cnt FROM orders WHERE id = $1`,
+      [[...ids][0]],
+    );
+    expect(Number(dbCount.rows[0].cnt)).toBe(1);
   });
 });

@@ -254,5 +254,71 @@ describe('Tomato Live Concurrency & Dispatch Races (e2e)', () => {
       .post(`/api/riders/${rider.id}/offers/${expiredOfferId}/accept`)
       .set('Authorization', `Bearer ${rider.token}`)
       .expect(409);
+
+    // Two different orders competing for 1 rider's final capacity slot (Case 2)
+    const capActors = await request(app.getHttpServer())
+      .post('/api/eval/actors')
+      .send({
+        riders: 1,
+        restaurants: 1,
+        customers: 1,
+        near: { lat: 26.9124, lng: 75.7873 },
+        rider_capacity: 2,
+      })
+      .expect(200);
+    const capCust = capActors.body.customers[0];
+    const capRest = capActors.body.restaurants[0];
+    const capRider = capActors.body.riders[0];
+
+    // Pre-seed rider with 1 active order (1 slot remaining)
+    await db.query(`UPDATE riders SET active_orders = 1 WHERE id = $1`, [capRider.id]);
+
+    const [ordA, ordB] = await Promise.all([
+      request(app.getHttpServer())
+        .post('/api/orders')
+        .set('Authorization', `Bearer ${capCust.token}`)
+        .send({ restaurant_id: capRest.id, items: [{ name: 'A', price: 100, quantity: 1 }] }),
+      request(app.getHttpServer())
+        .post('/api/orders')
+        .set('Authorization', `Bearer ${capCust.token}`)
+        .send({ restaurant_id: capRest.id, items: [{ name: 'B', price: 100, quantity: 1 }] }),
+    ]);
+
+    await db.query(
+      `UPDATE orders SET status = 'READY', payment_status = 'SUCCEEDED' WHERE id = ANY($1::uuid[])`,
+      [[ordA.body.id, ordB.body.id]],
+    );
+
+    const offerA = randomUUID();
+    const offerB = randomUUID();
+    await db.query(
+      `INSERT INTO dispatch_offers (id, order_id, rider_id, status, attempt, expires_at)
+       VALUES ($1, $2, $5, 'PENDING', 1, NOW() + INTERVAL '30 seconds'),
+              ($3, $4, $5, 'PENDING', 1, NOW() + INTERVAL '30 seconds')`,
+      [offerA, ordA.body.id, offerB, ordB.body.id, capRider.id],
+    );
+
+    const [accA, accB] = await Promise.all([
+      request(app.getHttpServer())
+        .post(`/api/riders/${capRider.id}/offers/${offerA}/accept`)
+        .set('Authorization', `Bearer ${capRider.token}`),
+      request(app.getHttpServer())
+        .post(`/api/riders/${capRider.id}/offers/${offerB}/accept`)
+        .set('Authorization', `Bearer ${capRider.token}`),
+    ]);
+
+    const okCount = [accA.status, accB.status].filter((s) => s === 200).length;
+    const failCount = [accA.status, accB.status].filter((s) => s === 409).length;
+    expect(okCount).toBe(1);
+    expect(failCount).toBe(1);
+
+    const finalCap = await db.query<{ active_orders: number; capacity: number }>(
+      `SELECT active_orders, capacity FROM riders WHERE id = $1`,
+      [capRider.id],
+    );
+    expect(finalCap.rows[0].active_orders).toBe(2);
+    expect(finalCap.rows[0].active_orders).toBeLessThanOrEqual(
+      finalCap.rows[0].capacity,
+    );
   }, 30_000);
 });

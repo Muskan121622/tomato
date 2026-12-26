@@ -84,30 +84,43 @@ export class RidersService implements OnModuleInit, OnModuleDestroy {
     );
     const redis = this.redis.getClient();
     const nowMs = Date.now();
+    const clientTs = dto.timestamp ?? nowMs;
 
-    // Ignore out-of-order stale pings if client timestamp is older than last recorded
-    if (dto.timestamp) {
-      const prevTs = await redis.hget(riderMetaKey(riderId), 'client_ts');
-      if (prevTs && dto.timestamp < Number(prevTs)) {
-        return { ok: true, ignored_stale: true };
-      }
+    // Atomic Redis Lua script: rejects stale out-of-order timestamps without read-then-write race
+    const luaScript = `
+      local prev = redis.call('HGET', KEYS[3], 'client_ts')
+      if prev and tonumber(ARGV[6]) < tonumber(prev) then
+        return {0, 'STALE'}
+      end
+      redis.call('GEOADD', KEYS[1], ARGV[2], ARGV[1], ARGV[7])
+      redis.call('SET', KEYS[2], ARGV[3], 'EX', tonumber(ARGV[4]))
+      redis.call('HSET', KEYS[3], 'lat', ARGV[1], 'lng', ARGV[2], 'updated_at', ARGV[5], 'client_ts', ARGV[6])
+      redis.call('EXPIRE', KEYS[3], tonumber(ARGV[4]) * 2)
+      local synced = redis.call('GET', KEYS[4])
+      return {1, synced or ''}
+    `;
+
+    const evalRes = (await redis.eval(
+      luaScript,
+      4,
+      RIDER_GEO_KEY,
+      riderHeartbeatKey(riderId),
+      riderMetaKey(riderId),
+      riderDbSyncKey(riderId),
+      String(dto.lat),
+      String(dto.lng),
+      String(nowMs),
+      String(offlineTtl),
+      new Date(nowMs).toISOString(),
+      String(clientTs),
+      riderId,
+    )) as [number, string];
+
+    if (evalRes[0] === 0) {
+      return { ok: true, ignored_stale: true };
     }
 
-    const pipeline = redis
-      .pipeline()
-      .geoadd(RIDER_GEO_KEY, dto.lng, dto.lat, riderId)
-      .set(riderHeartbeatKey(riderId), String(nowMs), 'EX', offlineTtl)
-      .hset(riderMetaKey(riderId), {
-        lat: String(dto.lat),
-        lng: String(dto.lng),
-        updated_at: new Date(nowMs).toISOString(),
-        ...(dto.timestamp ? { client_ts: String(dto.timestamp) } : {}),
-      })
-      .expire(riderMetaKey(riderId), offlineTtl * 2)
-      .get(riderDbSyncKey(riderId));
-
-    const results = await pipeline.exec();
-    const dbSyncCached = results?.[4]?.[1];
+    const dbSyncCached = evalRes[1];
 
     // Throttle PostgreSQL writes to once every 20s per rider (or when coming online)
     if (!dbSyncCached) {

@@ -3,7 +3,10 @@ import { Controller, Get, Header } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Queue } from 'bullmq';
-import { httpMetrics } from '../common/interceptors/logging.interceptor';
+import {
+  HTTP_LATENCY_BUCKETS_MS,
+  httpMetrics,
+} from '../common/interceptors/logging.interceptor';
 import { DatabaseService } from '../database/database.service';
 import { DISPATCH_QUEUE } from '../outbox/outbox.service';
 import { TrackingService } from '../tracking/tracking.service';
@@ -92,15 +95,19 @@ export class MetricsController {
       lines.push(`http_requests_total{method="${method}",status="${status}"} ${count}`);
     }
 
-    const avgMs =
-      httpMetrics.totalRequests > 0
-        ? (httpMetrics.totalDurationMs / httpMetrics.totalRequests).toFixed(2)
-        : '0';
-
     lines.push(
-      '# HELP http_request_duration_ms_avg Average HTTP request latency in milliseconds',
-      '# TYPE http_request_duration_ms_avg gauge',
-      `http_request_duration_ms_avg ${avgMs}`,
+      '# HELP http_request_duration_ms HTTP request latency histogram in milliseconds (excluding SSE)',
+      '# TYPE http_request_duration_ms histogram',
+    );
+    for (const le of HTTP_LATENCY_BUCKETS_MS) {
+      lines.push(
+        `http_request_duration_ms_bucket{le="${le}"} ${httpMetrics.bucketCounts.get(le) ?? 0}`,
+      );
+    }
+    lines.push(
+      `http_request_duration_ms_bucket{le="+Inf"} ${httpMetrics.totalRequests}`,
+      `http_request_duration_ms_sum ${httpMetrics.totalDurationMs}`,
+      `http_request_duration_ms_count ${httpMetrics.totalRequests}`,
       '# HELP tomato_process_uptime_seconds Application uptime in seconds',
       '# TYPE tomato_process_uptime_seconds gauge',
       `tomato_process_uptime_seconds ${Math.floor(process.uptime())}`,
